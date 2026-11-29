@@ -1,0 +1,31 @@
+{
+  "name": "dividend-tracker-workspace",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Dividend Tracker - Indian Stock Market (NSE/BSE) Live Dividends & Analytics",
+  "scripts": {
+    "dev": "concurrently -n \"SERVER,CLIENT\" -c \"blue,green\" \"npm run dev:server\" \"npm run dev:client\"",
+    "install:all": "npm install && npm install --prefix client && npm install --prefix server",
+    "dev:client": "npm run dev --prefix client",
+    "dev:server": "npm run dev --prefix server",
+    "build:client": "npm run build --prefix client",
+    "test:client": "npm test --prefix client",
+    "test:server": "npm test --prefix server",
+    "test": "npm run test:client && npm run test:server"
+  },
+  "keywords": [
+    "dividend-tracker",
+    "nse",
+    "bse",
+    "stocks",
+    "india",
+    "vite",
+    "react",
+    "express"
+  ],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
