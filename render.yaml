@@ -10,8 +10,6 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      - key: PORT
-        value: 5000
       - key: TRUST_PROXY
         value: "1"
       - key: COOKIE_SAMESITE
@@ -34,7 +32,7 @@ services:
         sync: false
       - key: BETA_ALLOWED_EMAILS
         sync: false
-      - key: ADMIN_DEFAULT_EMAIL
+      - key: ADMIN_EMAIL
         sync: false
       - key: ADMIN_DEFAULT_PASSWORD
         sync: false
