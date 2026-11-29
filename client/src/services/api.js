@@ -3,41 +3,65 @@ import tokenStorage from './tokenStorage';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
-  timeout: 10000,
+  timeout: 30000,
   withCredentials: true, // Enables automatic HttpOnly cookie transmission
   headers: {
     'Content-Type': 'application/json',
   },
 });
 
+let csrfBootstrapPromise = null;
+
+async function ensureCSRFToken() {
+  const existing = tokenStorage.getCSRFToken();
+  if (existing) return existing;
+
+  if (!csrfBootstrapPromise) {
+    csrfBootstrapPromise = axios
+      .get(`${api.defaults.baseURL}/auth/csrf-token`, {
+        withCredentials: true,
+        timeout: 30000,
+      })
+      .then((res) => {
+        const token = res?.data?.csrfToken;
+        if (!token) {
+          throw {
+            message: 'Security (CSRF) token was missing from server bootstrap response.',
+            status: res?.status || 503,
+            code: 'CSRF_BOOTSTRAP_FAILED',
+          };
+        }
+        tokenStorage.setCSRFToken(token);
+        return token;
+      })
+      .catch((err) => {
+        if (err?.code === 'CSRF_BOOTSTRAP_FAILED') throw err;
+        throw {
+          message:
+            err?.response?.data?.message ||
+            'Unable to initialize security (CSRF) session. Please wait a moment and try again.',
+          status: err?.response?.status || 503,
+          code: 'CSRF_BOOTSTRAP_FAILED',
+        };
+      })
+      .finally(() => {
+        csrfBootstrapPromise = null;
+      });
+  }
+
+  return csrfBootstrapPromise;
+}
+
 // Request interceptor to attach CSRF protection header on state-changing requests
 api.interceptors.request.use(
   async (config) => {
+    config.withCredentials = true;
     const method = (config.method || 'get').toUpperCase();
     const stateChangingMethods = ['POST', 'PUT', 'DELETE', 'PATCH'];
 
-    if (stateChangingMethods.includes(method)) {
-      let csrfToken = tokenStorage.getCSRFToken();
-
-      // If token not yet present in memory/cookie, obtain one from the CSRF endpoint
-      if (!csrfToken && !config.url?.includes('/auth/csrf-token')) {
-        try {
-          const res = await axios.get(
-            `${api.defaults.baseURL}/auth/csrf-token`,
-            { withCredentials: true }
-          );
-          if (res.data?.csrfToken) {
-            csrfToken = res.data.csrfToken;
-            tokenStorage.setCSRFToken(csrfToken);
-          }
-        } catch {
-          // Proceed; backend will reject with 403 if CSRF is required
-        }
-      }
-
-      if (csrfToken) {
-        config.headers['X-CSRF-Token'] = csrfToken;
-      }
+    if (stateChangingMethods.includes(method) && !config.url?.includes('/auth/csrf-token')) {
+      const csrfToken = await ensureCSRFToken();
+      config.headers['X-CSRF-Token'] = csrfToken;
     }
 
     return config;
@@ -55,8 +79,8 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
-    const status = error.response?.status;
-    const errorCode = error.response?.data?.code;
+    const status = error.response?.status || error.status;
+    const errorCode = error.response?.data?.code || error.code;
 
     // Purge cached client profile if session was revoked, expired, or invalid
     if (
@@ -75,7 +99,7 @@ api.interceptors.response.use(
         error.response?.data?.message ||
         error.message ||
         'An unexpected error occurred',
-      status: error.response?.status,
+      status,
       code: errorCode,
       data: error.response?.data,
     };

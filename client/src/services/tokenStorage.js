@@ -27,7 +27,7 @@ export const tokenStorage = {
     if (inMemoryCSRFToken) return inMemoryCSRFToken;
     try {
       const match = document.cookie.match(new RegExp('(?:^|;\\s*)(?:__Host-)?dt_csrf=([^;]+)'));
-      return match ? match[2] : null;
+      return match ? decodeURIComponent(match[1]) : null;
     } catch {
       return null;
     }
