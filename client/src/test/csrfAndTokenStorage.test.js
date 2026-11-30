@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import axios from 'axios';
 import tokenStorage from '../services/tokenStorage';
-import api from '../services/api';
+import api, { resolveApiBaseUrl } from '../services/api';
 
 describe('CSRF Token Storage & Bootstrap Regression Tests', () => {
   beforeEach(() => {
@@ -100,6 +100,17 @@ describe('CSRF Token Storage & Bootstrap Regression Tests', () => {
       expect(adapterSpy).not.toHaveBeenCalled();
     } finally {
       api.defaults.adapter = origAdapter;
+    }
+  });
+
+  it('resolves same-origin /api base URL on *.vercel.app hosts for Safari ITP first-party cookies', () => {
+    const originalLocation = window.location;
+    delete window.location;
+    window.location = { hostname: 'dividend-tracker-iota.vercel.app' };
+    try {
+      expect(resolveApiBaseUrl()).toBe('/api');
+    } finally {
+      window.location = originalLocation;
     }
   });
 });

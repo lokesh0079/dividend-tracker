@@ -1,8 +1,18 @@
 import axios from 'axios';
 import tokenStorage from './tokenStorage';
 
+export function resolveApiBaseUrl() {
+  if (typeof window !== 'undefined' && window.location?.hostname?.endsWith('.vercel.app')) {
+    return '/api';
+  }
+  if (import.meta.env.PROD) {
+    return '/api';
+  }
+  return import.meta.env.VITE_API_URL || 'http://localhost:5000/api';
+}
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:5000/api',
+  baseURL: resolveApiBaseUrl(),
   timeout: 30000,
   withCredentials: true, // Enables automatic HttpOnly cookie transmission
   headers: {

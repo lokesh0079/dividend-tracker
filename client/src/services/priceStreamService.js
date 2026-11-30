@@ -2,12 +2,14 @@
  * Subscribes to /api/stream/prices via SSE using HttpOnly cookie credentials.
  * Never places authentication tokens in URL query parameters.
  */
+import { resolveApiBaseUrl } from './api';
+
 export function subscribeToPriceStream(keys = [], { onPrice, onConnected, onError } = {}) {
   if (typeof window === 'undefined' || typeof window.EventSource === 'undefined') {
     return () => {};
   }
 
-  const base = import.meta.env.VITE_API_URL || '/api';
+  const base = resolveApiBaseUrl();
   const cleanKeys = [...new Set(keys.filter(Boolean))];
   const query = cleanKeys.length > 0 ? `?keys=${encodeURIComponent(cleanKeys.join(','))}` : '';
   const url = `${base}/stream/prices${query}`;
