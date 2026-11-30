@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import app from './app.js';
-import { connectDB } from './config/db.js';
+import { connectDB, disconnectDB, onDatabaseConnected, isDatabaseConnected } from './config/db.js';
 import syncScheduler from './services/syncScheduler.js';
 import upstoxWsFeedService from './services/upstoxWsFeedService.js';
 import priceStreamBroker from './services/priceStreamBroker.js';
@@ -9,6 +9,23 @@ import { syncPriorityWsSubscriptions } from './controllers/watchlistController.j
 
 const PORT = process.env.PORT || 5000;
 const DEV_JWT_FALLBACK = 'super_secret_jwt_key_change_in_production_dividend_tracker';
+
+let backgroundServicesInitialized = false;
+
+async function initializeBackgroundServices() {
+  if (backgroundServicesInitialized || !isDatabaseConnected()) return;
+  backgroundServicesInitialized = true;
+  try {
+    await syncPriorityWsSubscriptions();
+    await syncScheduler.recoverFromInterruption();
+    syncScheduler.startScheduler();
+    upstoxWsFeedService.onTick((tick) => marketDataService.ingestLiveTick(tick));
+    await upstoxWsFeedService.start();
+  } catch (err) {
+    backgroundServicesInitialized = false;
+    console.error(`[Server] Background service initialization error: ${err.message}`);
+  }
+}
 
 async function startServer() {
   if (process.env.NODE_ENV === 'production') {
@@ -20,30 +37,30 @@ async function startServer() {
       throw new Error('Fatal security configuration error: CLIENT_URL is required in production.');
     }
   }
+
   const server = app.listen(PORT, () => {
     console.log(`[Server] Dividend Tracker API listening on port ${PORT} in ${process.env.NODE_ENV || 'development'} mode`);
     console.log(`[Server] Healthcheck: http://localhost:${PORT}/api/health`);
   });
 
-  // Attempt DB connection in background without blocking server startup
-  connectDB()
-    .then(async () => {
-      await syncPriorityWsSubscriptions();
-      await syncScheduler.recoverFromInterruption();
-      syncScheduler.startScheduler();
-      upstoxWsFeedService.onTick((tick) => marketDataService.ingestLiveTick(tick));
-      await upstoxWsFeedService.start();
-    })
-    .catch((err) => {
-      console.warn(`[MongoDB] Connection error: ${err.message}`);
-    });
+  // Register post-connect initializer so delayed reconnects also start background services safely
+  onDatabaseConnected(() => initializeBackgroundServices());
+
+  // Attempt DB connection in background without blocking HTTP server startup
+  connectDB().then((conn) => {
+    if (conn) {
+      return initializeBackgroundServices();
+    }
+    return null;
+  });
 
   // Graceful shutdown handling
-  const shutdown = () => {
+  const shutdown = async () => {
     console.log('[Server] Gracefully shutting down...');
     syncScheduler.stopScheduler();
     upstoxWsFeedService.stop();
     priceStreamBroker.closeAll();
+    await disconnectDB().catch(() => {});
     server.close(() => {
       console.log('[Server] HTTP server closed.');
       process.exit(0);

@@ -89,10 +89,34 @@ api.interceptors.response.use(
     return response;
   },
   (error) => {
+    const config = error?.config;
     const status = error.response?.status || error.status;
     const errorCode = error.response?.data?.code || error.code;
+    const method = (config?.method || '').toUpperCase();
+    const isSafeRead = method === 'GET' || method === 'HEAD';
+    const isTransient =
+      !error.response || status === 502 || status === 503 || status === 504 || error.code === 'ECONNABORTED';
 
-    // Purge cached client profile if session was revoked, expired, or invalid
+    // Bounded exponential backoff + jitter for transient safe GET/HEAD failures only
+    if (
+      config &&
+      isSafeRead &&
+      isTransient &&
+      !config.skipRetry &&
+      (!import.meta.env.VITEST || config.forceRetry)
+    ) {
+      const retryCount = config.__retryCount || 0;
+      const maxRetries = Number(config.maxRetries ?? 2);
+      if (retryCount < maxRetries) {
+        config.__retryCount = retryCount + 1;
+        const baseDelay = Number(config.retryBaseDelayMs ?? 600);
+        const jitter = Math.floor(Math.random() * 300);
+        const waitMs = Math.min(4000, baseDelay * Math.pow(2, retryCount) + jitter);
+        return new Promise((resolve) => setTimeout(resolve, waitMs)).then(() => api(config));
+      }
+    }
+
+    // Purge cached client profile ONLY if session was explicitly revoked/expired/invalid (never on 503 DB outage)
     if (
       status === 401 &&
       (errorCode === 'TOKEN_REVOKED' ||

@@ -29,10 +29,10 @@ export default function ApiStatusBanner({
         <AlertTriangle className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
         <div>
           <span>
-            <strong>Database Offline / Local Mode:</strong> {error || 'Could not connect to live backend API on port 5000.'}
+            <strong>Temporary Connection Issue:</strong> {error || 'Backend or database is temporarily reconnecting. Please wait a moment and retry.'}
           </span>
           <span className="block text-[11px] text-amber-700 dark:text-amber-400 font-medium">
-            Showing transparent demonstration preview data until MongoDB Atlas / local MongoDB is connected.
+            Showing demonstration preview data while the live database connection is restored.
           </span>
         </div>
       </div>

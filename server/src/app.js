@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import morgan from 'morgan';
 import dotenv from 'dotenv';
 import cookieParser from 'cookie-parser';
-import { getDatabaseStatus } from './config/db.js';
+import { getDatabaseStatus, pingDatabase } from './config/db.js';
 import { apiLimiter } from './middleware/rateLimiter.js';
 import { verifyCSRF, getTrustedOrigins } from './middleware/csrfMiddleware.js';
 import { notFound, errorHandler } from './middleware/errorMiddleware.js';
@@ -84,33 +84,56 @@ app.use('/api', verifyCSRF);
 // Health check endpoint (separates application health, database readiness, and background job health)
 app.get('/api/health', (req, res) => {
   const dbStatus = getDatabaseStatus();
+  const dbConnected = dbStatus.state === 'connected';
   const schedulerState = syncScheduler.getSchedulerState();
   res.status(200).json({
     success: true,
     status: 'healthy',
+    overallStatus: dbConnected ? 'healthy' : 'degraded',
     timestamp: new Date().toISOString(),
     service: 'Dividend Tracker API',
     version: '1.0.0',
     marketFocus: 'NSE & BSE (Indian Stock Market)',
     database: dbStatus.state,
     databaseDetails: {
-      connected: dbStatus.state === 'connected',
+      connected: dbConnected,
       database: dbStatus.name,
+      lastSuccessfulCheckAt: dbStatus.lastSuccessfulCheckAt,
+      lastError: dbStatus.lastError,
     },
     applicationHealth: {
       status: 'healthy',
       uptimeSeconds: Math.floor(process.uptime()),
     },
     databaseReadiness: {
-      ready: dbStatus.state === 'connected',
+      ready: dbConnected,
       state: dbStatus.state,
       database: dbStatus.name,
+      lastSuccessfulCheckAt: dbStatus.lastSuccessfulCheckAt,
+      lastError: dbStatus.lastError,
     },
     backgroundJobHealth: {
       status: schedulerState.isSyncing ? 'running' : 'idle',
       schedulerEnabled: schedulerState.schedulerEnabled,
       activeJobId: schedulerState.activeJobId,
+      upstoxCaScannerActive: schedulerState.upstoxCaScannerActive,
     },
+  });
+});
+
+// Lightweight database readiness probe (returns 200 only when MongoDB responds to ping, 503 otherwise)
+app.get('/api/health/db', async (req, res) => {
+  const probe = await pingDatabase(3000);
+  const statusCode = probe.ok ? 200 : 503;
+  res.status(statusCode).json({
+    success: probe.ok,
+    ready: probe.ok,
+    state: probe.state,
+    database: probe.name,
+    latencyMs: probe.latencyMs,
+    lastSuccessfulCheckAt: probe.lastSuccessfulCheckAt,
+    lastError: probe.lastError,
+    uptimeSeconds: Math.floor(process.uptime()),
   });
 });
 
