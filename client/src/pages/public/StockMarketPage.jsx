@@ -7,6 +7,7 @@ import {
   TrendingDown, 
 } from 'lucide-react';
 import StockCard from '../../components/stocks/StockCard';
+import MutualFundCard from '../../components/stocks/MutualFundCard';
 import StockChart from '../../components/stocks/StockChart';
 import MarketStatusBadge from '../../components/common/MarketStatusBadge';
 import DataClassificationBadge from '../../components/common/DataClassificationBadge';
@@ -25,12 +26,21 @@ export default function StockMarketPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const { isAuthenticated } = useAuth();
   const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') || '');
+  const [assetType, setAssetType] = useState(() => {
+    const t = String(searchParams.get('type') || 'ALL').toUpperCase();
+    return ['ALL', 'SHARES', 'MUTUAL_FUNDS'].includes(t) ? t : 'ALL';
+  });
   const [exchangeFilter, setExchangeFilter] = useState('');
-  const [currentPage, setCurrentPage] = useState(1);
+  const [planFilter, setPlanFilter] = useState('');
+  const [sharesPage, setSharesPage] = useState(1);
+  const [mfPage, setMfPage] = useState(1);
   const pageSize = 18;
-  const [totalItems, setTotalItems] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
+  const [sharesTotal, setSharesTotal] = useState(0);
+  const [sharesTotalPages, setSharesTotalPages] = useState(1);
+  const [mfTotal, setMfTotal] = useState(0);
+  const [mfTotalPages, setMfTotalPages] = useState(1);
   const [stocks, setStocks] = useState([]);
+  const [mutualFunds, setMutualFunds] = useState([]);
   const [selectedStock, setSelectedStock] = useState(null);
   const [chartPeriod, setChartPeriod] = useState('1M');
   const [loading, setLoading] = useState(true);
@@ -42,7 +52,8 @@ export default function StockMarketPage() {
     const paramQ = searchParams.get('search') || '';
     if (paramQ !== searchTerm) {
       setSearchTerm(paramQ);
-      setCurrentPage(1);
+      setSharesPage(1);
+      setMfPage(1);
     }
   }, [searchParams]);
 
@@ -72,21 +83,29 @@ export default function StockMarketPage() {
     setBackendError(null);
 
     try {
-      const res = await stockService.getStocks({
+      const res = await stockService.searchInvestments({
+        assetType,
         search: searchTerm,
         exchange: exchangeFilter,
-        page: currentPage,
+        planType: planFilter,
+        sharesPage,
+        mfPage,
         limit: pageSize,
       });
 
-      if (res?.success && Array.isArray(res.data)) {
-        setStocks(res.data);
-        setTotalItems(res.pagination?.total ?? res.data.length);
-        setTotalPages(res.pagination?.pages ?? 1);
-        setSelectedStock(res.data[0] || null);
+      if (res?.success) {
+        const shareItems = res.shares?.items || [];
+        const mfItems = res.mutualFunds?.items || [];
+        setStocks(shareItems);
+        setSharesTotal(res.shares?.pagination?.total ?? shareItems.length);
+        setSharesTotalPages(res.shares?.pagination?.pages ?? 1);
+        setMutualFunds(mfItems);
+        setMfTotal(res.mutualFunds?.pagination?.total ?? mfItems.length);
+        setMfTotalPages(res.mutualFunds?.pagination?.pages ?? 1);
+        setSelectedStock(shareItems[0] || null);
         setIsLiveBackend(true);
       } else {
-        throw new Error('Unexpected response from stock directory API');
+        throw new Error('Unexpected response from investments search API');
       }
     } catch (err) {
       console.warn('[Stocks] Backend offline. Using demo stock list:', err.message);
@@ -99,7 +118,7 @@ export default function StockMarketPage() {
   };
 
   const applyDemoStocks = () => {
-    let filtered = [...DEMO_STOCKS];
+    let filtered = assetType === 'MUTUAL_FUNDS' ? [] : [...DEMO_STOCKS];
     if (searchTerm) {
       const q = searchTerm.toLowerCase();
       filtered = filtered.filter(s => s.name.toLowerCase().includes(q) || s.symbol.toLowerCase().includes(q));
@@ -108,14 +127,17 @@ export default function StockMarketPage() {
       filtered = filtered.filter(s => s.exchange === exchangeFilter);
     }
     setStocks(filtered);
-    setTotalItems(filtered.length);
-    setTotalPages(1);
+    setSharesTotal(filtered.length);
+    setSharesTotalPages(1);
+    setMutualFunds([]);
+    setMfTotal(0);
+    setMfTotalPages(1);
     setSelectedStock(filtered[0] || null);
   };
 
   useEffect(() => {
     fetchStocks();
-  }, [searchTerm, exchangeFilter, currentPage]);
+  }, [assetType, searchTerm, exchangeFilter, planFilter, sharesPage, mfPage]);
 
   const visibleKeys = useMemo(
     () => stocks.map((s) => s.instrumentKey).filter(Boolean).slice(0, 30),
@@ -350,43 +372,89 @@ export default function StockMarketPage() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="relative w-full sm:max-w-md">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
-          <input
-            type="text"
-            value={searchTerm}
-            onChange={(e) => {
-              const val = e.target.value;
-              setSearchTerm(val);
-              setCurrentPage(1);
-              setSearchParams(val ? { search: val } : {});
-            }}
-            placeholder="Search by company name, symbol, or ISIN (e.g. TCS, INE467B01029)..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
-          />
-        </div>
+      <div className="p-4 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          {/* Asset Type Selector (All / Shares / Mutual Funds) */}
+          <div className="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 self-start" role="tablist" aria-label="Asset Type Filter">
+            {[
+              { id: 'ALL', label: 'All' },
+              { id: 'SHARES', label: 'Shares' },
+              { id: 'MUTUAL_FUNDS', label: 'Mutual Funds' },
+            ].map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={assetType === tab.id}
+                onClick={() => {
+                  setAssetType(tab.id);
+                  setSharesPage(1);
+                  setMfPage(1);
+                }}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition whitespace-nowrap ${
+                  assetType === tab.id
+                    ? 'bg-emerald-600 text-white shadow-sm'
+                    : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-end">
-          <span className="text-xs text-slate-500 font-mono">
-            {totalItems.toLocaleString('en-IN')} instruments
-          </span>
-          <select
-            value={exchangeFilter}
-            onChange={(e) => {
-              setExchangeFilter(e.target.value);
-              setCurrentPage(1);
-            }}
-            className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-          >
-            <option value="">All Exchanges (NSE & BSE)</option>
-            <option value="NSE">NSE Only</option>
-            <option value="BSE">BSE Only</option>
-          </select>
+          <div className="relative flex-1 lg:max-w-md">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => {
+                const val = e.target.value;
+                setSearchTerm(val);
+                setSharesPage(1);
+                setMfPage(1);
+                setSearchParams(val ? { search: val } : {});
+              }}
+              placeholder="Search shares or mutual funds (e.g. HDFC, SBI, Tata, Nifty 50)..."
+              className="w-full pl-9 pr-4 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 justify-end">
+            {(assetType === 'ALL' || assetType === 'SHARES') && (
+              <select
+                value={exchangeFilter}
+                aria-label="Exchange filter"
+                onChange={(e) => {
+                  setExchangeFilter(e.target.value);
+                  setSharesPage(1);
+                }}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              >
+                <option value="">All Exchanges (NSE & BSE)</option>
+                <option value="NSE">NSE Only</option>
+                <option value="BSE">BSE Only</option>
+              </select>
+            )}
+            {(assetType === 'ALL' || assetType === 'MUTUAL_FUNDS') && (
+              <select
+                value={planFilter}
+                aria-label="Mutual fund plan filter"
+                onChange={(e) => {
+                  setPlanFilter(e.target.value);
+                  setMfPage(1);
+                }}
+                className="px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-1 focus:ring-indigo-500"
+              >
+                <option value="">All MF Plans</option>
+                <option value="Direct">Direct Plan</option>
+                <option value="Regular">Regular Plan</option>
+              </select>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Stock Cards Grid */}
+      {/* Results Area */}
       {loading ? (
         <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
           <table className="w-full">
@@ -397,52 +465,126 @@ export default function StockMarketPage() {
             </tbody>
           </table>
         </div>
-      ) : stocks.length === 0 ? (
-        <div className="p-8 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
-          <EmptyState
-            title="No stocks match your query"
-            description="Clear your search terms or select 'All Exchanges' to browse all NSE & BSE instruments."
-            actionLabel="Reset Search"
-            onAction={() => {
-              setSearchTerm('');
-              setExchangeFilter('');
-              setCurrentPage(1);
-              setSearchParams({});
-            }}
-          />
-        </div>
       ) : (
-        <>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {stocks.map((stock) => (
-              <StockCard
-                key={stock._id || stock.instrumentKey || `${stock.exchange}-${stock.symbol}`}
-                stock={{
-                  ...stock,
-                  price: stock.currentPrice ?? stock.price,
-                }}
-                isWatchlisted={Boolean(stock.instrumentKey && watchlistMap[stock.instrumentKey])}
-                onToggleWatchlist={isAuthenticated ? handleToggleWatchlist : null}
-                onSelect={(stk) => {
-                  setSelectedStock(stk);
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }}
-              />
-            ))}
-          </div>
-          {totalPages > 1 && (
-            <Pagination
-              currentPage={currentPage}
-              totalPages={totalPages}
-              totalItems={totalItems}
-              pageSize={pageSize}
-              onPageChange={(p) => {
-                setCurrentPage(p);
-                window.scrollTo({ top: 0, behavior: 'smooth' });
-              }}
-            />
+        <div className="space-y-8">
+          {/* Equity Shares Section */}
+          {(assetType === 'ALL' || assetType === 'SHARES') && (
+            <section className="space-y-4" aria-label="Equity Shares">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                    Equity Shares (NSE / BSE)
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-xs font-mono font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                    {sharesTotal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              {stocks.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                  <EmptyState
+                    title="No equity shares match your query"
+                    description="Try clearing filters or switch to Mutual Funds if you are searching for an index or mutual fund scheme."
+                    actionLabel="Reset Search"
+                    onAction={() => {
+                      setSearchTerm('');
+                      setExchangeFilter('');
+                      setPlanFilter('');
+                      setSharesPage(1);
+                      setMfPage(1);
+                      setSearchParams({});
+                    }}
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {stocks.map((stock) => (
+                      <StockCard
+                        key={stock._id || stock.instrumentKey || `${stock.exchange}-${stock.symbol}`}
+                        stock={{
+                          ...stock,
+                          price: stock.currentPrice ?? stock.price,
+                        }}
+                        isWatchlisted={Boolean(stock.instrumentKey && watchlistMap[stock.instrumentKey])}
+                        onToggleWatchlist={isAuthenticated ? handleToggleWatchlist : null}
+                        onSelect={(stk) => {
+                          setSelectedStock(stk);
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }}
+                      />
+                    ))}
+                  </div>
+                  {sharesTotalPages > 1 && (
+                    <Pagination
+                      currentPage={sharesPage}
+                      totalPages={sharesTotalPages}
+                      totalItems={sharesTotal}
+                      pageSize={pageSize}
+                      onPageChange={(p) => {
+                        setSharesPage(p);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </section>
           )}
-        </>
+
+          {/* Mutual Funds Section */}
+          {(assetType === 'ALL' || assetType === 'MUTUAL_FUNDS') && (
+            <section className="space-y-4" aria-label="Mutual Funds">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-lg font-bold text-slate-900 dark:text-white">
+                    Mutual Fund Schemes (AMFI)
+                  </h2>
+                  <span className="px-2 py-0.5 rounded-full text-xs font-mono font-semibold bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
+                    {mfTotal.toLocaleString('en-IN')}
+                  </span>
+                </div>
+              </div>
+
+              {mutualFunds.length === 0 ? (
+                <div className="p-6 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm">
+                  <EmptyState
+                    title="No mutual fund schemes found"
+                    description={
+                      isLiveBackend
+                        ? 'No AMFI mutual fund schemes matched your query. Try searching by AMC name (e.g. HDFC, SBI, ICICI, Tata) or scheme code.'
+                        : 'Mutual fund schemes require a live backend connection to the AMFI dataset.'
+                    }
+                  />
+                </div>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    {mutualFunds.map((fund) => (
+                      <MutualFundCard
+                        key={fund._id || fund.schemeCode}
+                        fund={fund}
+                      />
+                    ))}
+                  </div>
+                  {mfTotalPages > 1 && (
+                    <Pagination
+                      currentPage={mfPage}
+                      totalPages={mfTotalPages}
+                      totalItems={mfTotal}
+                      pageSize={pageSize}
+                      onPageChange={(p) => {
+                        setMfPage(p);
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                    />
+                  )}
+                </>
+              )}
+            </section>
+          )}
+        </div>
       )}
     </div>
   );

@@ -12,6 +12,8 @@ import distributedLockService, { generateOwnerId } from './distributedLockServic
 import notificationService from './notificationService.js';
 import corporateActionsScanner from './corporateActionsScanner.js';
 import officialExchangeActionsService from './officialExchangeActionsService.js';
+import amfiMutualFundService from './amfiMutualFundService.js';
+import MutualFund from '../models/MutualFund.js';
 import { NOTIFICATION_TYPES } from '../models/Notification.js';
 import { isDatabaseConnected } from '../config/db.js';
 
@@ -85,6 +87,18 @@ class SyncScheduler {
         officialExchangeActionsService.syncUpcomingDividends().catch((err) => {
           console.error('[SyncScheduler] Official exchange CA sync error:', err.message);
         });
+      }
+      if (process.env.ENABLE_AMFI_MF_SYNC !== 'false') {
+        MutualFund.countDocuments()
+          .then((count) => {
+            if (count === 0) {
+              return amfiMutualFundService.syncFromAmfi();
+            }
+            return null;
+          })
+          .catch((err) => {
+            console.error('[SyncScheduler] AMFI MF initial sync error:', err.message);
+          });
       }
     }
   }
@@ -418,6 +432,15 @@ class SyncScheduler {
       }, officialMs);
       if (typeof this.officialCaTimer.unref === 'function') this.officialCaTimer.unref();
     }
+    if (process.env.ENABLE_AMFI_MF_SYNC !== 'false') {
+      const amfiMs = amfiMutualFundService.intervalMinutes * 60 * 1000;
+      this.amfiMfTimer = setInterval(() => {
+        amfiMutualFundService.syncFromAmfi().catch((err) => {
+          console.error('[SyncScheduler] AMFI MF sync error:', err.message);
+        });
+      }, amfiMs);
+      if (typeof this.amfiMfTimer.unref === 'function') this.amfiMfTimer.unref();
+    }
   }
 
   stopScheduler() {
@@ -436,6 +459,10 @@ class SyncScheduler {
     if (this.officialCaTimer) {
       clearInterval(this.officialCaTimer);
       this.officialCaTimer = null;
+    }
+    if (this.amfiMfTimer) {
+      clearInterval(this.amfiMfTimer);
+      this.amfiMfTimer = null;
     }
   }
 

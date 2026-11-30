@@ -10,6 +10,14 @@ export const stockService = {
   },
 
   /**
+   * Bifurcated search across Equity Shares and Mutual Funds
+   */
+  async searchInvestments(params = {}) {
+    const response = await api.get('/stocks/investments', { params });
+    return response.data;
+  },
+
+  /**
    * Fetch single stock details by ticker symbol (optionally scoped by exchange)
    */
   async getStockBySymbol(symbol, exchange = '') {
