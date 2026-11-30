@@ -152,7 +152,7 @@ export default function PortfolioPage() {
 
   // Auth Modal/Form state
   const [authMode, setAuthMode] = useState('login'); // 'login' | 'register'
-  const [authForm, setAuthForm] = useState({ name: '', email: '', password: '', inviteCode: '' });
+  const [authForm, setAuthForm] = useState({ name: '', email: '', password: '' });
   const [authError, setAuthError] = useState(null);
   const [authLoading, setAuthLoading] = useState(false);
 
@@ -253,7 +253,6 @@ export default function PortfolioPage() {
           name: authForm.name,
           email: authForm.email,
           password: authForm.password,
-          ...(authForm.inviteCode.trim() ? { inviteCode: authForm.inviteCode.trim() } : {}),
         });
       } else {
         await loginUser({
@@ -261,7 +260,7 @@ export default function PortfolioPage() {
           password: authForm.password,
         });
       }
-      setAuthForm({ name: '', email: '', password: '', inviteCode: '' });
+      setAuthForm({ name: '', email: '', password: '' });
     } catch (err) {
       setAuthError(err.message || 'Authentication failed. Please check credentials.');
     } finally {
@@ -619,20 +618,6 @@ export default function PortfolioPage() {
                     className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
                   />
                 </div>
-                {authMode === 'register' && (
-                  <div>
-                    <label className="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                      Beta Invite Code <span className="text-slate-400 font-normal">(if required)</span>
-                    </label>
-                    <input
-                      type="text"
-                      value={authForm.inviteCode}
-                      onChange={(e) => setAuthForm({ ...authForm, inviteCode: e.target.value })}
-                      placeholder="Enter beta invite code"
-                      className="w-full px-3 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-1 focus:ring-emerald-500"
-                    />
-                  </div>
-                )}
 
                 <button
                   type="submit"

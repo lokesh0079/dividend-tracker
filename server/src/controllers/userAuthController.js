@@ -32,7 +32,7 @@ export const registerUser = async (req, res, next) => {
       });
     }
 
-    const { name, email, password, inviteCode } = req.body;
+    const { name, email, password } = req.body;
 
     if (!name || !name.trim()) {
       return res.status(400).json({
@@ -68,28 +68,6 @@ export const registerUser = async (req, res, next) => {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-
-    // Optional private-beta invite gate (enforced when BETA_INVITE_CODE or BETA_ALLOWED_EMAILS is set)
-    const configuredInvite = (process.env.BETA_INVITE_CODE || '').trim();
-    const allowedEmailsRaw = (process.env.BETA_ALLOWED_EMAILS || '').trim();
-    if (configuredInvite || allowedEmailsRaw) {
-      const allowedSet = new Set(
-        allowedEmailsRaw
-          .split(',')
-          .map((e) => e.trim().toLowerCase())
-          .filter(Boolean)
-      );
-      const emailAllowed = allowedSet.size > 0 && allowedSet.has(normalizedEmail);
-      const codeAllowed = configuredInvite && String(inviteCode || '').trim() === configuredInvite;
-      if (!emailAllowed && !codeAllowed) {
-        return res.status(403).json({
-          success: false,
-          message: 'Private beta registration requires a valid invite code or an invited email address.',
-          code: 'BETA_INVITE_REQUIRED',
-        });
-      }
-    }
-
     const existingUser = await User.findOne({ email: normalizedEmail });
     if (existingUser) {
       return res.status(409).json({
