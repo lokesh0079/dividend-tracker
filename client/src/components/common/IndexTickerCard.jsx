@@ -33,9 +33,9 @@ export default function IndexTickerCard({ indexData }) {
   const isPositive = (change ?? 0) >= 0;
 
   return (
-    <div className="p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition">
-      <div className="flex items-center justify-between mb-3 gap-2">
-        <div className="flex items-center gap-2">
+    <div className="p-4 sm:p-5 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-sm hover:border-slate-300 dark:hover:border-slate-700 transition">
+      <div className="flex flex-wrap items-center justify-between mb-3 gap-2">
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
           <span className="text-base font-bold text-slate-900 dark:text-white">{name}</span>
           <span className="px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
             {exchange}
@@ -52,7 +52,7 @@ export default function IndexTickerCard({ indexData }) {
         />
       </div>
 
-      <div className="flex items-baseline gap-3 mb-4">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 mb-4">
         <span className="text-2xl sm:text-3xl font-extrabold font-mono text-slate-900 dark:text-white">
           {hasValidPrice
             ? Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })

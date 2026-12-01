@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   formatCurrency, 
   formatStockPrice,
@@ -17,6 +17,27 @@ import {
 import EmptyState from '../common/EmptyState';
 import { TableRowSkeleton } from '../common/LoadingSkeleton';
 
+function useIsMobileViewport() {
+  const [isMobile, setIsMobile] = useState(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return false;
+    return window.matchMedia('(max-width: 767px)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return undefined;
+    const mq = window.matchMedia('(max-width: 767px)');
+    const onChange = (e) => setIsMobile(e.matches);
+    setIsMobile(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    return undefined;
+  }, []);
+
+  return isMobile;
+}
+
 export default function DividendTable({
   dividends = [],
   loading = false,
@@ -25,6 +46,7 @@ export default function DividendTable({
   onSort,
   onResetFilters,
 }) {
+  const isMobile = useIsMobileViewport();
   if (loading) {
     return (
       <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
@@ -63,6 +85,113 @@ export default function DividendTable({
       </div>
     </th>
   );
+
+  if (isMobile) {
+    return (
+      <div className="space-y-3" data-testid="dividend-mobile-cards">
+        {dividends.map((item, idx) => {
+          const symbol = item.stockSymbol || item.symbol || 'NA';
+          const rowKey = item._id || item.id || `${symbol}-${item.exchange || 'NSE'}-${idx}`;
+          const isUpcoming = item.status === 'Upcoming';
+          const isPaid = item.status === 'Paid';
+
+          return (
+            <article
+              key={rowKey}
+              className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm space-y-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400 font-bold text-xs shrink-0">
+                    {symbol.substring(0, 2)}
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-semibold text-sm text-slate-900 dark:text-white truncate">
+                      {item.companyName}
+                    </h3>
+                    <div className="flex items-center gap-1.5 mt-0.5">
+                      <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{symbol}</span>
+                      <span
+                        className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-mono font-bold ${
+                          item.exchange === 'NSE'
+                            ? 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-900/40'
+                            : 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200 dark:border-amber-900/40'
+                        }`}
+                      >
+                        {item.exchange}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold shrink-0 ${
+                    isUpcoming
+                      ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                      : isPaid
+                      ? 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400'
+                      : 'bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300'
+                  }`}
+                >
+                  <span className="w-1.5 h-1.5 rounded-full bg-current"></span>
+                  {item.status}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+                <div>
+                  <span className="block text-[10px] text-slate-400 uppercase">Price</span>
+                  <span className="font-mono font-semibold text-slate-900 dark:text-slate-100">
+                    {formatStockPrice(item.currentPrice)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-slate-400 uppercase">DPS</span>
+                  <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400">
+                    {formatCurrency(item.dividendPerShare)}
+                  </span>
+                </div>
+                <div>
+                  <span className="block text-[10px] text-slate-400 uppercase">Yield</span>
+                  <span className="font-mono font-bold text-slate-900 dark:text-white">
+                    {item.currentPrice > 0 && item.dividendYield > 0
+                      ? `${Number(item.dividendYield).toFixed(2)}%`
+                      : 'Unavailable'}
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 pt-2.5 border-t border-slate-100 dark:border-slate-800/80 text-xs">
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-400">Ex-Date:</span>
+                  <span className="font-semibold text-slate-800 dark:text-slate-200">
+                    {formatOptionalDate(item.exDividendDate, 'Not provided')}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-400">Record:</span>
+                  <span className="font-mono text-slate-600 dark:text-slate-400">
+                    {formatOptionalDate(item.recordDate, 'Not announced')}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-400">Type:</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {item.dividendType}
+                  </span>
+                </div>
+                <div className="flex justify-between gap-1">
+                  <span className="text-slate-400">FY:</span>
+                  <span className="font-medium text-slate-700 dark:text-slate-300">
+                    {item.financialYear}
+                  </span>
+                </div>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+    );
+  }
 
   return (
     <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm">
