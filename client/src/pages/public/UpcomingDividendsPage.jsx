@@ -26,6 +26,8 @@ export default function UpcomingDividendsPage() {
   const [totalItems, setTotalItems] = useState(0);
   const [loading, setLoading] = useState(true);
   const [isLiveBackend, setIsLiveBackend] = useState(false);
+  const [isOfflineCached, setIsOfflineCached] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [backendError, setBackendError] = useState(null);
 
   // Authenticated unified metadata & scanner coverage
@@ -75,9 +77,14 @@ export default function UpcomingDividendsPage() {
           sortOrder,
         });
 
+        const offlineNow =
+          (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+          Boolean(pubRes?.__offlineMeta?.fromCache);
+
         const publicRows = Array.isArray(pubRes?.data)
           ? pubRes.data.map((d) => ({
               ...d,
+              currentPrice: offlineNow ? 0 : d.currentPrice,
               originType: 'PUBLIC_OFFICIAL',
               exDate: d.exDividendDate,
               source: 'OFFICIAL',
@@ -91,10 +98,14 @@ export default function UpcomingDividendsPage() {
         setTabCounts(null);
         setSummary(null);
         setScannerStatus(null);
-        setIsLiveBackend(true);
+        setIsOfflineCached(offlineNow);
+        setLastUpdatedAt(offlineNow ? (pubRes?.__offlineMeta?.cachedAt || null) : null);
+        setIsLiveBackend(!offlineNow);
       }
     } catch (err) {
       setIsLiveBackend(false);
+      setIsOfflineCached(false);
+      setLastUpdatedAt(null);
       setBackendError(err?.message || 'Unable to load dividend announcements from backend.');
       setRows([]);
       setTotalItems(0);
@@ -190,6 +201,8 @@ export default function UpcomingDividendsPage() {
       {/* Backend Status Banner */}
       <ApiStatusBanner
         isLive={isLiveBackend}
+        isOfflineCached={isOfflineCached}
+        lastUpdatedAt={lastUpdatedAt}
         error={backendError}
         onRetry={fetchUnifiedOrPublic}
       />

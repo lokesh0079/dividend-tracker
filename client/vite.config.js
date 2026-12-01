@@ -46,11 +46,68 @@ export default defineConfig({
         ],
       },
       workbox: {
-        // Precache ONLY static application shell assets; NEVER cache /api/* responses
+        // Precache ONLY static application shell assets
         globPatterns: ['**/*.{js,css,html,svg,png,ico,woff2}'],
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api\//, /^\/sw\.js$/, /^\/workbox-/],
-        runtimeCaching: [],
+        // NetworkFirst caching ONLY for explicitly approved public GET endpoints.
+        // NEVER cache auth, CSRF, portfolio, watchlist, personal dividends, admin, live market prices, or SSE/WS.
+        runtimeCaching: [
+          {
+            urlPattern: ({ url, request }) =>
+              request.method === 'GET' &&
+              url.origin === self.location.origin &&
+              /^\/api\/stocks(\/|$)/.test(url.pathname),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'public-stocks-cache',
+              networkTimeoutSeconds: 4,
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url, request }) =>
+              request.method === 'GET' &&
+              url.origin === self.location.origin &&
+              /^\/api\/dividends(\/|$)/.test(url.pathname),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'public-dividends-cache',
+              networkTimeoutSeconds: 4,
+              expiration: {
+                maxEntries: 40,
+                maxAgeSeconds: 24 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+          {
+            urlPattern: ({ url, request }) =>
+              request.method === 'GET' &&
+              url.origin === self.location.origin &&
+              url.pathname === '/api/dashboard/stats',
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'public-dashboard-cache',
+              networkTimeoutSeconds: 4,
+              expiration: {
+                maxEntries: 5,
+                maxAgeSeconds: 12 * 60 * 60,
+              },
+              cacheableResponse: {
+                statuses: [200],
+              },
+            },
+          },
+        ],
         cleanupOutdatedCaches: true,
       },
     }),

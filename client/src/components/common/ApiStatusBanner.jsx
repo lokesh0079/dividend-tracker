@@ -1,12 +1,59 @@
 import React from 'react';
-import { Database, AlertTriangle, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, RefreshCw, CheckCircle2, WifiOff } from 'lucide-react';
+
+function formatCachedTimestamp(iso) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
 
 export default function ApiStatusBanner({
   isLive = false,
+  isOfflineCached = false,
+  lastUpdatedAt = null,
   error = null,
   onRetry,
-  source = 'Backend API',
 }) {
+  if (isOfflineCached) {
+    const formattedTime = formatCachedTimestamp(lastUpdatedAt);
+    return (
+      <div
+        role="status"
+        className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200"
+      >
+        <div className="flex items-start sm:items-center gap-2">
+          <WifiOff className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5 sm:mt-0" />
+          <div>
+            <span>
+              <strong>Offline Cached Snapshot:</strong> Showing previously cached public data, which may be outdated.
+            </span>
+            <span className="block text-[11px] text-amber-700 dark:text-amber-400 font-medium">
+              Live NSE &amp; BSE market prices and account data are unavailable while offline.
+              {formattedTime ? ` Last updated: ${formattedTime}.` : ''}
+            </span>
+          </div>
+        </div>
+
+        {onRetry && (
+          <button
+            onClick={onRetry}
+            type="button"
+            className="self-start sm:self-auto inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1 rounded-lg text-xs font-semibold bg-amber-600 hover:bg-amber-700 text-white transition shadow-sm shrink-0"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry Connection</span>
+          </button>
+        )}
+      </div>
+    );
+  }
+
   if (isLive) {
     return (
       <div className="flex items-center justify-between p-2.5 px-3 rounded-xl bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 text-xs text-emerald-800 dark:text-emerald-300">

@@ -36,33 +36,66 @@ export default function HomePage() {
   const [topYieldDividends, setTopYieldDividends] = useState([]);
   const [loading, setLoading] = useState(true);
   const [isLiveBackend, setIsLiveBackend] = useState(false);
+  const [isOfflineCached, setIsOfflineCached] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [backendError, setBackendError] = useState(null);
+
+  const OFFLINE_UNAVAILABLE_INDICES = {
+    nifty50: { name: 'NIFTY 50', exchange: 'NSE', dataClassification: 'UNAVAILABLE', value: 0 },
+    sensex: { name: 'SENSEX', exchange: 'BSE', dataClassification: 'UNAVAILABLE', value: 0 },
+  };
 
   const fetchDashboardData = async () => {
     setLoading(true);
     setBackendError(null);
 
     try {
-      // Attempt fetching from backend
-      const [statsRes, indicesRes, upcomingRes] = await Promise.all([
+      // Attempt fetching from backend (settled individually so offline cached stats/dividends aren't discarded when live indices fail)
+      const [statsResult, indicesResult, upcomingResult] = await Promise.allSettled([
         dividendService.getDashboardStats(),
         stockService.getMarketIndices(),
         dividendService.getUpcomingDividends(5),
       ]);
 
-      if (statsRes?.success && statsRes.data) {
-        setStats(statsRes.data);
-        setIsLiveBackend(true);
+      const statsRes = statsResult.status === 'fulfilled' ? statsResult.value : null;
+      const indicesRes = indicesResult.status === 'fulfilled' ? indicesResult.value : null;
+      const upcomingRes = upcomingResult.status === 'fulfilled' ? upcomingResult.value : null;
+
+      if (!statsRes?.success && !upcomingRes?.success) {
+        const firstErr =
+          statsResult.reason || upcomingResult.reason || indicesResult.reason || new Error('Backend unavailable');
+        throw firstErr;
       }
 
-      if (indicesRes?.success && indicesRes.data) {
-        setIndices(indicesRes.data);
+      const offlineNow =
+        (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+        Boolean(statsRes?.__offlineMeta?.fromCache || upcomingRes?.__offlineMeta?.fromCache);
+
+      if (statsRes?.success && statsRes.data) {
+        setStats(statsRes.data);
+      }
+
+      if (offlineNow) {
+        setIndices(OFFLINE_UNAVAILABLE_INDICES);
+        setIsOfflineCached(true);
+        setIsLiveBackend(false);
+        setLastUpdatedAt(statsRes?.__offlineMeta?.cachedAt || upcomingRes?.__offlineMeta?.cachedAt || null);
+      } else {
+        setIsOfflineCached(false);
+        setLastUpdatedAt(null);
+        setIsLiveBackend(Boolean(statsRes?.success));
+        if (indicesRes?.success && indicesRes.data) {
+          setIndices(indicesRes.data);
+        }
       }
 
       if (upcomingRes?.success && Array.isArray(upcomingRes.data)) {
-        setUpcomingDividends(upcomingRes.data);
+        const rows = offlineNow
+          ? upcomingRes.data.map((d) => ({ ...d, currentPrice: 0 }))
+          : upcomingRes.data;
+        setUpcomingDividends(rows);
         setTopYieldDividends(
-          [...upcomingRes.data]
+          [...rows]
             .filter((d) => Number(d.currentPrice) > 0 && Number(d.dividendYield) > 0)
             .sort((a, b) => b.dividendYield - a.dividendYield)
             .slice(0, 4)
@@ -71,6 +104,8 @@ export default function HomePage() {
     } catch (err) {
       console.warn('[Dashboard] Could not fetch from backend API. Using local demonstration preview:', err.message);
       setIsLiveBackend(false);
+      setIsOfflineCached(false);
+      setLastUpdatedAt(null);
       setBackendError(err.message || 'Server connection refused (Port 5000)');
 
       // Fallback to explicit demo dataset ONLY when backend is offline
@@ -167,7 +202,12 @@ export default function HomePage() {
           </div>
 
           <div className="self-start sm:self-auto">
-            {isLiveBackend ? (
+            {isOfflineCached ? (
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-300 dark:border-amber-800">
+                <ShieldAlert className="w-3.5 h-3.5" />
+                CACHED OFFLINE SNAPSHOT
+              </span>
+            ) : isLiveBackend ? (
               <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800">
                 <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
                 LIVE DATABASE
@@ -184,6 +224,8 @@ export default function HomePage() {
         {/* API Connection Banner */}
         <ApiStatusBanner
           isLive={isLiveBackend}
+          isOfflineCached={isOfflineCached}
+          lastUpdatedAt={lastUpdatedAt}
           error={backendError}
           onRetry={fetchDashboardData}
         />

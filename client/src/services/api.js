@@ -86,6 +86,28 @@ api.interceptors.response.use(
     if (response.data?.csrfToken) {
       tokenStorage.setCSRFToken(response.data.csrfToken);
     }
+
+    // Attach non-enumerable offline/cache timestamp metadata for public GET responses
+    if (
+      response.data &&
+      typeof response.data === 'object' &&
+      (response.config?.method || 'get').toUpperCase() === 'GET'
+    ) {
+      const isOffline = typeof navigator !== 'undefined' && navigator.onLine === false;
+      const headerDate = response.headers?.date ? new Date(response.headers.date) : null;
+      const cachedAt =
+        headerDate && !Number.isNaN(headerDate.getTime()) ? headerDate.toISOString() : null;
+      try {
+        Object.defineProperty(response.data, '__offlineMeta', {
+          value: { fromCache: isOffline, cachedAt },
+          enumerable: false,
+          configurable: true,
+        });
+      } catch {
+        // Ignore non-extensible objects
+      }
+    }
+
     return response;
   },
   (error) => {
@@ -97,12 +119,14 @@ api.interceptors.response.use(
     const isTransient =
       !error.response || status === 502 || status === 503 || status === 504 || error.code === 'ECONNABORTED';
 
-    // Bounded exponential backoff + jitter for transient safe GET/HEAD failures only
+    // Bounded exponential backoff + jitter for transient safe GET/HEAD failures only (skip when browser is offline)
+    const isBrowserOnline = typeof navigator === 'undefined' || navigator.onLine !== false;
     if (
       config &&
       isSafeRead &&
       isTransient &&
       !config.skipRetry &&
+      (isBrowserOnline || config.forceRetry) &&
       (!import.meta.env.VITEST || config.forceRetry)
     ) {
       const retryCount = config.__retryCount || 0;

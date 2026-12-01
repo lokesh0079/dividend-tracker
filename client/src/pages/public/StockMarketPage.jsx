@@ -45,6 +45,8 @@ export default function StockMarketPage() {
   const [chartPeriod, setChartPeriod] = useState('1M');
   const [loading, setLoading] = useState(true);
   const [isLiveBackend, setIsLiveBackend] = useState(false);
+  const [isOfflineCached, setIsOfflineCached] = useState(false);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState(null);
   const [backendError, setBackendError] = useState(null);
   const [watchlistMap, setWatchlistMap] = useState({});
 
@@ -94,7 +96,14 @@ export default function StockMarketPage() {
       });
 
       if (res?.success) {
-        const shareItems = res.shares?.items || [];
+        const offlineNow =
+          (typeof navigator !== 'undefined' && navigator.onLine === false) ||
+          Boolean(res.__offlineMeta?.fromCache);
+        const shareItems = (res.shares?.items || []).map((item) =>
+          offlineNow
+            ? { ...item, currentPrice: 0, dataClassification: 'UNAVAILABLE', isStreaming: false }
+            : item
+        );
         const mfItems = res.mutualFunds?.items || [];
         setStocks(shareItems);
         setSharesTotal(res.shares?.pagination?.total ?? shareItems.length);
@@ -103,13 +112,17 @@ export default function StockMarketPage() {
         setMfTotal(res.mutualFunds?.pagination?.total ?? mfItems.length);
         setMfTotalPages(res.mutualFunds?.pagination?.pages ?? 1);
         setSelectedStock(shareItems[0] || null);
-        setIsLiveBackend(true);
+        setIsOfflineCached(offlineNow);
+        setLastUpdatedAt(offlineNow ? (res.__offlineMeta?.cachedAt || null) : null);
+        setIsLiveBackend(!offlineNow);
       } else {
         throw new Error('Unexpected response from investments search API');
       }
     } catch (err) {
       console.warn('[Stocks] Backend offline. Using demo stock list:', err.message);
       setIsLiveBackend(false);
+      setIsOfflineCached(false);
+      setLastUpdatedAt(null);
       setBackendError(err.message || 'Server connection refused');
       applyDemoStocks();
     } finally {
@@ -243,6 +256,8 @@ export default function StockMarketPage() {
       {/* Backend Status Alert */}
       <ApiStatusBanner
         isLive={isLiveBackend}
+        isOfflineCached={isOfflineCached}
+        lastUpdatedAt={lastUpdatedAt}
         error={backendError}
         onRetry={fetchStocks}
       />
